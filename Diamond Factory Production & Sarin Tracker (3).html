@@ -1,0 +1,2320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diamond Factory Production & Sarin Tracker (Cloud + SQLite)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SQL.js (Real SQLite in Browser) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+    <!-- jsPDF & AutoTable for PDF Report Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+    <!-- Top Header & Primary Menu Bar -->
+    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="h-16 flex items-center justify-between gap-4">
+                <!-- Brand & Universal Hamburger Menu Button -->
+                <div class="flex items-center gap-3">
+                    <button type="button" onclick="toggleMobileSidebar()" aria-label="Open Navigation Menu"
+                        class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer">
+                        <i data-lucide="menu" class="w-5 h-5"></i>
+                    </button>
+                    <button type="button" onclick="switchView('dashboard')" title="Go to Dashboard"
+                        class="flex items-center gap-3 text-left group cursor-pointer focus:outline-none">
+                        <div class="bg-blue-600 group-hover:bg-blue-700 text-white p-2 rounded-xl shadow-sm transition">
+                            <i data-lucide="gem" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 leading-tight transition">
+                                Diamond Sarin & Production ERP
+                            </h1>
+                            <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                <span id="dbStatusBadge" class="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                    Connecting Online Cloud DB...
+                                </span>
+                            </div>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Quick Action Buttons & Theme Toggle -->
+                <div class="flex items-center gap-2">
+                    <button onclick="exportSQLiteDB()" title="Download .sqlite database file"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 transition cursor-pointer">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>.SQLite</span>
+                    </button>
+
+                    <button onclick="exportCSV()" title="Download Excel CSV"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 transition cursor-pointer">
+                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                        <span>Excel</span>
+                    </button>
+
+                    <button onclick="toggleTheme()" aria-label="Toggle Dark Mode"
+                        class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer">
+                        <i data-lucide="moon" id="themeIconDark" class="w-4 h-4 hidden dark:block"></i>
+                        <i data-lucide="sun" id="themeIconLight" class="w-4 h-4 block dark:hidden"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Universal Slide-Over Navigation Drawer (All Screen Sizes) -->
+    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs hidden transition-opacity"></div>
+    <aside id="mobileSidebar" class="fixed inset-y-0 left-0 z-50 w-72 sm:w-80 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transform -translate-x-full transition-transform duration-200 ease-out flex flex-col shadow-2xl">
+        <div class="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-blue-600 text-white p-1.5 rounded-lg">
+                    <i data-lucide="gem" class="w-5 h-5"></i>
+                </div>
+                <span class="font-bold text-slate-900 dark:text-white">Menu Bar</span>
+            </div>
+            <button onclick="toggleMobileSidebar(false)" aria-label="Close Menu" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+        <div class="p-4 space-y-5 flex-1 overflow-y-auto">
+            <div>
+                <p class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">
+                    Factory Navigation
+                </p>
+                <nav class="space-y-1.5">
+                    <button type="button" data-nav="dashboard" onclick="switchView('dashboard'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+                        <span>1. Dashboard</span>
+                    </button>
+                    <button type="button" data-nav="ls-entry" onclick="switchView('ls-entry'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="layers" class="w-4 h-4 shrink-0"></i>
+                        <span>2. LS Entry</span>
+                    </button>
+                    <button type="button" data-nav="sarin-entry" onclick="switchView('sarin-entry'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="scan-line" class="w-4 h-4 shrink-0"></i>
+                        <span>3. Sarin / 4P Entry</span>
+                    </button>
+                    <button type="button" data-nav="ghat-entry" onclick="switchView('ghat-entry'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="scissors" class="w-4 h-4 shrink-0"></i>
+                        <span>4. Ghat & P-M Entry</span>
+                    </button>
+                    <button type="button" data-nav="entry" onclick="switchView('entry'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="table" class="w-4 h-4 shrink-0"></i>
+                        <span>5. Full Sheet (All 18 Cols)</span>
+                    </button>
+                    <button type="button" data-nav="reports" onclick="switchView('reports'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+                        <span>6. Kapan & Operator Report</span>
+                    </button>
+                    <button type="button" data-nav="database" onclick="switchView('database'); toggleMobileSidebar(false)"
+                        class="nav-tab w-full flex items-center gap-3 px-3.5 py-3 text-sm font-semibold rounded-xl transition cursor-pointer text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="database" class="w-4 h-4 shrink-0"></i>
+                        <span>7. Online DB & Backup</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="pt-4 border-t border-slate-200 dark:border-slate-800">
+                <p class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">
+                    Quick Actions
+                </p>
+                <div class="space-y-1.5">
+                    <button type="button" onclick="switchView('ls-entry'); toggleMobileSidebar(false)"
+                        class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition cursor-pointer">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>+ New LS Entry</span>
+                    </button>
+                    <button type="button" onclick="switchView('sarin-entry'); toggleMobileSidebar(false)"
+                        class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+                        <i data-lucide="scan-line" class="w-4 h-4"></i>
+                        <span>+ Send Lot to Sarin / 4P</span>
+                    </button>
+                    <button type="button" onclick="switchView('ghat-entry'); toggleMobileSidebar(false)"
+                        class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer">
+                        <i data-lucide="scissors" class="w-4 h-4"></i>
+                        <span>+ Ghat & P-M Entry</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content Container -->
+    <main class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="app-view space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="layout-dashboard" class="w-5 h-5 text-blue-600"></i>
+                        Factory Production Dashboard
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                        Today's production summary, weight yield overview, and pending Sarin & Ghat status.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="switchView('ls-entry')"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition cursor-pointer">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>+ Add LS Entry</span>
+                    </button>
+                    <button type="button" onclick="switchView('sarin-entry')"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition cursor-pointer">
+                        <i data-lucide="scan-line" class="w-4 h-4"></i>
+                        <span>Sarin / 4P</span>
+                    </button>
+                    <button type="button" onclick="switchView('ghat-entry')"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition cursor-pointer">
+                        <i data-lucide="scissors" class="w-4 h-4"></i>
+                        <span>Ghat & P-M</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Today's Production Summary -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Today's Production (<span id="dashTodayDateLabel">-</span>)
+                    </h3>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Today Lots</p>
+                        <p id="dashTodayLots" class="text-2xl font-bold text-slate-900 dark:text-white mt-1">0</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Today Pice</p>
+                        <p id="dashTodayPice" class="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">0</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Today Sarin Pkt</p>
+                        <p id="dashTodaySarinPkt" class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1">0</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Today Kachu Wt.</p>
+                        <p id="dashTodayKachuWt" class="text-2xl font-bold text-slate-900 dark:text-white mt-1">0.000</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Today Tayar Wt.</p>
+                        <p id="dashTodayTayarWt" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0.000</p>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Today Sarin Wt.</p>
+                        <p id="dashTodaySarinWt" class="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1">0.000</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Overall Factory Summary & Lot Status -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <!-- Overall Weights & Yield -->
+                <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="bar-chart-2" class="w-4 h-4 text-blue-600"></i>
+                        Overall Factory Totals (All Saved Lots)
+                    </h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">Total Lots / Pice</span>
+                            <p class="text-lg font-bold text-slate-900 dark:text-white mt-0.5">
+                                <span id="dashTotalLots">0</span> <span class="text-xs font-normal text-slate-400">/</span> <span id="dashTotalPice">0</span>
+                            </p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">LS Pkt / Sarin Pkt</span>
+                            <p class="text-lg font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                                <span id="dashTotalPacket">0</span> <span class="text-xs font-normal text-slate-400">/</span> <span id="dashTotalSarinPkt">0</span>
+                            </p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">Total Tayar Wt.</span>
+                            <p id="dashTotalTayarWt" class="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">0.000</p>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">Total Ghat Wt.</span>
+                            <p id="dashTotalGhatWt" class="text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5">0.000</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Lot Status Breakdown -->
+                <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+                    <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
+                        Sarin & Clear Status
+                    </h3>
+                    <div class="space-y-2.5 text-xs sm:text-sm">
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/50">
+                            <span class="font-medium text-amber-800 dark:text-amber-300">Pending for Sarin / 4P</span>
+                            <span id="dashPendingSarin" class="font-bold text-amber-700 dark:text-amber-300">0</span>
+                        </div>
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50">
+                            <span class="font-medium text-indigo-800 dark:text-indigo-300">Sarin Completed Lots</span>
+                            <span id="dashCompletedSarin" class="font-bold text-indigo-700 dark:text-indigo-300">0</span>
+                        </div>
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50">
+                            <span class="font-medium text-emerald-800 dark:text-emerald-300">Cleared Lots</span>
+                            <span id="dashClearedLots" class="font-bold text-emerald-700 dark:text-emerald-300">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Lots Quick Overview -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">Recent Kapan Lots</h3>
+                    <button type="button" onclick="switchView('entry')" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+                        View All 18 Columns →
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                                <th class="py-2.5 px-4 font-semibold">Date</th>
+                                <th class="py-2.5 px-4 font-semibold">Kapan</th>
+                                <th class="py-2.5 px-4 font-semibold text-right">Pice</th>
+                                <th class="py-2.5 px-4 font-semibold text-right">LS Pkt</th>
+                                <th class="py-2.5 px-4 font-semibold text-right">Sarin Pkt</th>
+                                <th class="py-2.5 px-4 font-semibold text-right">Ghat Pkt</th>
+                                <th class="py-2.5 px-4 font-semibold text-right">Tayar Wt.</th>
+                                <th class="py-2.5 px-4 font-semibold text-right">Ghat Wt.</th>
+                                <th class="py-2.5 px-4 font-semibold">Clear Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashRecentTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 2: LS ENTRY -->
+        <section id="view-ls-entry" class="app-view hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 bg-gradient-to-r from-blue-600/15 to-cyan-600/10 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span class="p-2 rounded-xl bg-blue-600 text-white">
+                            <i data-lucide="layers" class="w-4 h-4"></i>
+                        </span>
+                        <div>
+                            <h2 id="lsFormTitle" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">2. LS Entry</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Enter Date, Kapan, Pice, Packet, Kachu Weight, and Tayar Weight.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <form id="lsEntryForm" onsubmit="handleLsFormSubmit(event)" class="p-5 space-y-5">
+                    <input type="hidden" id="lsRecordId" value="">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+                        <div>
+                            <label for="lsDate" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">1. Date *</label>
+                            <input type="date" id="lsDate" required
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="lsKapan" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">2. Kapan *</label>
+                            <input type="text" id="lsKapan" required placeholder="e.g. K-101"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="lsPice" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">3. Pice *</label>
+                            <input type="number" id="lsPice" min="0" required placeholder="0"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="lsPacket" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">4. Packet *</label>
+                            <input type="number" id="lsPacket" min="0" required placeholder="0"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="lsKachuWt" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">5. Kachu Weight *</label>
+                            <input type="number" id="lsKachuWt" step="0.001" min="0" required placeholder="0.000"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label for="lsTayarWt" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">6. Tayar Weight *</label>
+                            <input type="number" id="lsTayarWt" step="0.001" min="0" required placeholder="0.000"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <button type="button" onclick="resetLsForm()"
+                            class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer">
+                            Clear
+                        </button>
+                        <button type="submit" id="lsSaveBtn"
+                            class="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition cursor-pointer">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            <span>Save LS Entry</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Saved LS Entries Table -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">Saved LS Entries</h3>
+                    <input type="text" id="lsTableSearch" oninput="renderLsTable()" placeholder="Search Kapan or Date..."
+                        class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                                <th class="py-3 px-4 font-semibold">Actions</th>
+                                <th class="py-3 px-4 font-semibold">1. Date</th>
+                                <th class="py-3 px-4 font-semibold">2. Kapan</th>
+                                <th class="py-3 px-4 font-semibold text-right">3. Pice</th>
+                                <th class="py-3 px-4 font-semibold text-right">4. Packet</th>
+                                <th class="py-3 px-4 font-semibold text-right">5. Kachu Wt.</th>
+                                <th class="py-3 px-4 font-semibold text-right">6. Tayar Wt.</th>
+                                <th class="py-3 px-4 font-semibold">Sarin Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lsTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 3: SARIN / 4P ENTRY (UPDATES EXISTING LS RECORD) -->
+        <section id="view-sarin-entry" class="app-view hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 bg-gradient-to-r from-indigo-600/15 to-purple-600/10 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="p-2 rounded-xl bg-indigo-600 text-white">
+                            <i data-lucide="scan-line" class="w-4 h-4"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">3. Sarin / 4P Entry (Update Saved LS Lot)</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Select any saved LS Kapan below — its LS data loads automatically so you only enter fields 7 to 11.</p>
+                        </div>
+                    </div>
+                    <span id="sarinSelectedBadge" class="px-3 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        Select a Kapan Lot
+                    </span>
+                </div>
+
+                <form id="sarinEntryForm" onsubmit="handleSarinFormSubmit(event)" class="p-5 space-y-5">
+                    <input type="hidden" id="sarinRecordId" value="">
+
+                    <!-- Step 1: Select Saved LS Record Dropdown -->
+                    <div class="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/60 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label for="sarinLotSelector" class="block text-xs font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+                                Step 1: Select Pending LS Entry (Kapan / Date) *
+                            </label>
+                            <span id="sarinStep1Count" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <!-- Quick Filter Input for Kapan / Date -->
+                            <div class="relative">
+                                <input type="text" id="sarinStep1Filter" oninput="filterAndSelectSarinLot(this.value)"
+                                    placeholder="Type Kapan or Date to filter..."
+                                    class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                            </div>
+
+                            <!-- Saved LS Entry Dropdown -->
+                            <div class="sm:col-span-2">
+                                <select id="sarinLotSelector" onchange="loadLsRecordIntoSarinForm(this.value)" required
+                                    class="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                                    <option value="">-- Choose Kapan from Saved LS Entries --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Read-only Preview of Selected LS Entry (Fields 1-6) -->
+                        <div id="sarinLsPreviewBox" class="hidden grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2">
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">1. LS Date</span>
+                                <span id="prevLsDate" class="text-xs font-bold text-slate-800 dark:text-slate-200">-</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">2. Kapan</span>
+                                <span id="prevLsKapan" class="text-xs font-bold text-blue-600 dark:text-blue-400">-</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">3. Pice</span>
+                                <span id="prevLsPice" class="text-xs font-bold text-slate-800 dark:text-slate-200">0</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">4. LS Packet</span>
+                                <span id="prevLsPacket" class="text-xs font-bold text-slate-800 dark:text-slate-200">0</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">5. Kachu Wt.</span>
+                                <span id="prevLsKachuWt" class="text-xs font-bold text-slate-800 dark:text-slate-200">0.000</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">6. Tayar Wt.</span>
+                                <span id="prevLsTayarWt" class="text-xs font-bold text-emerald-600 dark:text-emerald-400">0.000</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Fields 7 to 11 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+                        <!-- Sarin Date -->
+                        <div>
+                            <label for="sarinDateInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                Sarin Date *
+                            </label>
+                            <input type="date" id="sarinDateInput" required
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+
+                        <!-- 7. (+)/(-) Manual -->
+                        <div>
+                            <label for="sarinPlusMinus" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                7. (+)/(-) Manual
+                            </label>
+                            <input type="number" id="sarinPlusMinus" step="1" value="0" oninput="calculateSarinViewFields()"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+
+                        <!-- 8. Sarin Packet (Auto) -->
+                        <div>
+                            <label for="sarinPacketAuto" class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
+                                8. Sarin Packet (Auto)
+                            </label>
+                            <input type="number" id="sarinPacketAuto" readonly value="0"
+                                class="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 cursor-not-allowed">
+                        </div>
+
+                        <!-- 9. Sarin Weight -->
+                        <div>
+                            <label for="sarinWeightInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                9. Sarin Weight *
+                            </label>
+                            <input type="number" id="sarinWeightInput" step="0.001" min="0" required placeholder="0.000" oninput="calculateSarinViewFields()"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+
+                        <!-- 10. Diff (%) (Auto) -->
+                        <div>
+                            <label for="sarinDiffPctAuto" class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1.5">
+                                10. Diff (%) (Auto)
+                            </label>
+                            <input type="text" id="sarinDiffPctAuto" readonly value="0.00%"
+                                class="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 cursor-not-allowed">
+                        </div>
+
+                        <!-- 11. Sarin Operator -->
+                        <div>
+                            <label for="sarinOperatorInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                11. Sarin Operator *
+                            </label>
+                            <input type="text" id="sarinOperatorInput" required placeholder="Operator Name"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <button type="button" onclick="resetSarinForm()"
+                            class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer">
+                            Clear
+                        </button>
+                        <button type="submit" id="sarinSaveBtn"
+                            class="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition cursor-pointer">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            <span>Update Sarin / 4P Entry</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Lots List for Quick One-Click Selection & Sarin Status -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">LS Lots — Click "Edit / Add Sarin" to Update</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Shows both Pending LS lots and Completed Sarin lots.</p>
+                    </div>
+                    <input type="text" id="sarinTableSearch" oninput="renderSarinViewTable()" placeholder="Search Kapan or Operator..."
+                        class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                                <th class="py-3 px-3 font-semibold">Action</th>
+                                <th class="py-3 px-3 font-semibold">LS Date</th>
+                                <th class="py-3 px-3 font-semibold">Sarin Date</th>
+                                <th class="py-3 px-3 font-semibold">Kapan</th>
+                                <th class="py-3 px-3 font-semibold text-right">LS Pkt</th>
+                                <th class="py-3 px-3 font-semibold text-right">(+)/(-)</th>
+                                <th class="py-3 px-3 font-semibold text-right text-indigo-600 dark:text-indigo-400">Sarin Pkt</th>
+                                <th class="py-3 px-3 font-semibold text-right">Tayar Wt.</th>
+                                <th class="py-3 px-3 font-semibold text-right">Sarin Wt.</th>
+                                <th class="py-3 px-3 font-semibold text-right">Diff (%)</th>
+                                <th class="py-3 px-3 font-semibold">Sarin Operator</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sarinTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 4: GHAT & P-M ENTRY (FIELDS 12 TO 18) -->
+        <section id="view-ghat-entry" class="app-view hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 bg-gradient-to-r from-emerald-600/15 to-teal-600/10 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="p-2 rounded-xl bg-emerald-600 text-white">
+                            <i data-lucide="scissors" class="w-4 h-4"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">4. Ghat & P-M Entry (Fields 12 to 18)</h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Ghat Packet = Sarin Packet − P-M Packet &nbsp;|&nbsp; (%) = ((Tayar Weight − P-M Weight) / Ghat Weight) × 100</p>
+                        </div>
+                    </div>
+                    <span id="ghatSelectedBadge" class="px-3 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                        Select a Kapan Lot
+                    </span>
+                </div>
+
+                <form id="ghatEntryForm" onsubmit="handleGhatFormSubmit(event)" class="p-5 space-y-5">
+                    <input type="hidden" id="ghatRecordId" value="">
+
+                    <!-- Step 1: Select Saved Kapan Lot -->
+                    <div class="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label for="ghatLotSelector" class="block text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                                Step 1: Select Kapan Lot (Pending Ghat / Search All) *
+                            </label>
+                            <span id="ghatStep1Count" class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <input type="text" id="ghatStep1Filter" oninput="filterAndSelectGhatLot(this.value)"
+                                    placeholder="Type Kapan or Date to filter..."
+                                    class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <select id="ghatLotSelector" onchange="loadRecordIntoGhatForm(this.value)" required
+                                    class="w-full px-3.5 py-2.5 text-sm font-medium rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                                    <option value="">-- Choose Kapan Lot --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Read-only Preview of LS + Sarin Data -->
+                        <div id="ghatPreviewBox" class="hidden grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2">
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">Date</span>
+                                <span id="prevGhatDate" class="text-xs font-bold text-slate-800 dark:text-slate-200">-</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">Kapan</span>
+                                <span id="prevGhatKapan" class="text-xs font-bold text-blue-600 dark:text-blue-400">-</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">Sarin Packet</span>
+                                <span id="prevGhatSarinPkt" class="text-xs font-bold text-indigo-600 dark:text-indigo-400">0</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">Tayar Weight</span>
+                                <span id="prevGhatTayarWt" class="text-xs font-bold text-emerald-600 dark:text-emerald-400">0.000</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">Sarin Weight</span>
+                                <span id="prevGhatSarinWt" class="text-xs font-bold text-slate-800 dark:text-slate-200">0.000</span>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                                <span class="block text-[10px] text-slate-400">Sarin Operator</span>
+                                <span id="prevGhatSarinOp" class="text-xs font-bold text-slate-800 dark:text-slate-200">-</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Ghat & P-M Fields (12 to 18) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <!-- 16. P-M Pice / Packet -->
+                        <div>
+                            <label for="ghatPmPiceInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                P-M Packet / Pice
+                            </label>
+                            <input type="number" id="ghatPmPiceInput" min="0" value="0" oninput="calculateGhatViewFields()"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+
+                        <!-- 17. P-M Sarin Weight -->
+                        <div>
+                            <label for="ghatPmWeightInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                P-M Sarin Weight
+                            </label>
+                            <input type="number" id="ghatPmWeightInput" step="0.001" min="0" value="0" placeholder="0.000" oninput="calculateGhatViewFields()"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+
+                        <!-- 12. Ghat Packet (Auto = Sarin Packet - P-M Packet) -->
+                        <div>
+                            <label for="ghatPacketAuto" class="block text-xs font-semibold text-emerald-600 dark:text-emerald-400 mb-1.5">
+                                Ghat Packet (Auto: Sarin − P-M)
+                            </label>
+                            <input type="number" id="ghatPacketAuto" readonly value="0"
+                                class="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 cursor-not-allowed">
+                        </div>
+
+                        <!-- 13. Ghat Weight -->
+                        <div>
+                            <label for="ghatWeightInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                Ghat Weight *
+                            </label>
+                            <input type="number" id="ghatWeightInput" step="0.001" min="0" required placeholder="0.000" oninput="calculateGhatViewFields()"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+
+                        <!-- 14. (%) (Auto = (Tayar Wt - P-M Sarin Wt) / Ghat Wt * 100) -->
+                        <div>
+                            <label for="ghatPctAuto" class="block text-xs font-semibold text-emerald-600 dark:text-emerald-400 mb-1.5">
+                                (%) (Auto: (Tayar − P-M) / Ghat)
+                            </label>
+                            <input type="text" id="ghatPctAuto" readonly value="0.00%"
+                                class="w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 cursor-not-allowed">
+                        </div>
+
+                        <!-- 15. Operator Name -->
+                        <div>
+                            <label for="ghatOperatorInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                Operator Name *
+                            </label>
+                            <input type="text" id="ghatOperatorInput" required placeholder="Ghat Operator Name"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+
+                        <!-- 18. Clear Date -->
+                        <div class="sm:col-span-2">
+                            <label for="ghatClearDateInput" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                                Clear Date
+                            </label>
+                            <input type="date" id="ghatClearDateInput"
+                                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <button type="button" onclick="resetGhatForm()"
+                            class="px-4 py-2.5 text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer">
+                            Clear
+                        </button>
+                        <button type="submit" id="ghatSaveBtn"
+                            class="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition cursor-pointer">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                            <span>Save Ghat & P-M Entry</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Ghat & P-M Table -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">Lots — Click "Edit / Add Ghat" to Update</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Shows Sarin Packet, P-M Packet/Weight, Ghat Packet, Ghat Weight, (%), Operator, and Clear Date.</p>
+                    </div>
+                    <input type="text" id="ghatTableSearch" oninput="renderGhatViewTable()" placeholder="Search Kapan or Operator..."
+                        class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                                <th class="py-3 px-3 font-semibold">Action</th>
+                                <th class="py-3 px-3 font-semibold">Kapan</th>
+                                <th class="py-3 px-3 font-semibold text-right">Sarin Pkt</th>
+                                <th class="py-3 px-3 font-semibold text-right">P-M Pkt</th>
+                                <th class="py-3 px-3 font-semibold text-right text-emerald-600 dark:text-emerald-400">Ghat Pkt</th>
+                                <th class="py-3 px-3 font-semibold text-right">Tayar Wt.</th>
+                                <th class="py-3 px-3 font-semibold text-right">P-M Wt.</th>
+                                <th class="py-3 px-3 font-semibold text-right">Ghat Wt.</th>
+                                <th class="py-3 px-3 font-semibold text-right">(%)</th>
+                                <th class="py-3 px-3 font-semibold">Operator</th>
+                                <th class="py-3 px-3 font-semibold">Clear Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ghatTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 5: FULL SHEET (ALL 18 COLUMNS) -->
+        <section id="view-entry" class="app-view hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Full Production Sheet (All 18 Columns)</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Complete view of LS, Sarin, Ghat, P-M, and Clear Date fields.</p>
+                    </div>
+                    <input type="text" id="fullSheetSearch" oninput="renderFullSheetTable()" placeholder="Search Kapan or Operator..."
+                        class="px-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white outline-none">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                                <th class="py-2.5 px-3 font-semibold">Actions</th>
+                                <th class="py-2.5 px-3 font-semibold">1. Date</th>
+                                <th class="py-2.5 px-3 font-semibold">2. Kapan</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">3. Pice</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">4. Packet</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">5. Kachu Wt.</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">6. Tayar Wt.</th>
+                                <th class="py-2.5 px-3 font-semibold">Sarin Date</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">7. (+)/(-)</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">8. Sarin Pkt</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">9. Sarin Wt.</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">10. Diff (%)</th>
+                                <th class="py-2.5 px-3 font-semibold">11. Sarin Op.</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">12. Ghat Pkt</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">13. Ghat Wt.</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">14. (%)</th>
+                                <th class="py-2.5 px-3 font-semibold">15. Operator</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">16. P-M Pkt</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">17. P-M Wt.</th>
+                                <th class="py-2.5 px-3 font-semibold">18. Clear Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fullSheetTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 6: KAPAN & OPERATOR REPORT -->
+        <section id="view-reports" class="app-view hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Kapan & Operator Summary Report</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Grouped totals by Kapan, Sarin Operator, or Ghat Operator with search and PDF export.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="renderReportsTable('kapan')" id="repBtnKapan"
+                            class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 text-white cursor-pointer">By Kapan</button>
+                        <button type="button" onclick="renderReportsTable('sarin_operator')" id="repBtnSarinOp"
+                            class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer">By Sarin Operator</button>
+                        <button type="button" onclick="renderReportsTable('operator_name')" id="repBtnGhatOp"
+                            class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer">By Ghat Operator</button>
+                    </div>
+                </div>
+
+                <!-- Search & Export PDF Toolbar -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div class="relative flex-1 max-w-md">
+                        <input type="text" id="reportsSearchInput" oninput="renderReportsTable()"
+                            placeholder="Search Kapan or Operator name..."
+                            class="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <button type="button" onclick="exportReportPDF()"
+                        class="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition cursor-pointer">
+                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                        <span>Export PDF</span>
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                                <th id="reportGroupHeader" class="py-3 px-4 font-semibold">Kapan</th>
+                                <th class="py-3 px-4 font-semibold text-right">Lots</th>
+                                <th class="py-3 px-4 font-semibold text-right">Total Pice</th>
+                                <th class="py-3 px-4 font-semibold text-right">LS Packet</th>
+                                <th class="py-3 px-4 font-semibold text-right">Sarin Packet</th>
+                                <th class="py-3 px-4 font-semibold text-right">Ghat Packet</th>
+                                <th class="py-3 px-4 font-semibold text-right">Tayar Wt.</th>
+                                <th class="py-3 px-4 font-semibold text-right">Sarin Wt.</th>
+                                <th class="py-3 px-4 font-semibold text-right">Ghat Wt.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reportsTableBody" class="divide-y divide-slate-200 dark:divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW 7: ONLINE DB & BACKUP -->
+        <section id="view-database" class="app-view hidden space-y-6">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Online Cloud DB & Backup</h2>
+                        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                            Connected to live Firebase Cloud Database (<code>productionerp-52deb</code>) for real-time multi-device sync. You can also download <code>.sqlite</code> or Excel <code>.csv</code> backups anytime.
+                        </p>
+                    </div>
+                    <span id="cloudUserBadge" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        Connecting...
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" onclick="exportSQLiteDB()"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Download .SQLite File</span>
+                    </button>
+                    <button type="button" onclick="exportCSV()"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>Export Excel CSV</span>
+                    </button>
+                    <label class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span>Import .SQLite to Cloud</span>
+                        <input type="file" accept=".sqlite,.db" onchange="importSQLiteDB(event)" class="hidden">
+                    </label>
+                </div>
+
+                <!-- Optional Custom Firebase Config -->
+                <div class="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white">Firebase Project Config (Active: productionerp-52deb)</h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            Your Firebase project <code>productionerp-52deb</code> is pre-configured below. Use "Test Live Firebase Write" to verify Firestore rules anytime.
+                        </p>
+                    </div>
+                    <textarea id="customFirebaseConfigInput" rows="4" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "...", "messagingSenderId": "...", "appId": "..."}'
+                        class="w-full p-3 text-xs font-mono rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="saveCustomFirebaseConfig()"
+                            class="px-4 py-2 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white cursor-pointer">
+                            Save & Connect Custom Firebase
+                        </button>
+                        <button type="button" onclick="testFirebaseConnection()"
+                            class="px-4 py-2 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+                            Test Live Firebase Write
+                        </button>
+                        <button type="button" onclick="clearCustomFirebaseConfig()"
+                            class="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer">
+                            Reset to Default Cloud DB
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script type="module">
+        import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            doc,
+            addDoc,
+            setDoc,
+            updateDoc,
+            deleteDoc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // GLOBAL STATE & FIREBASE CLOUD FIRESTORE + SQLITE EXPORT ENGINE
+        // =========================================================================
+        let db = null;
+        let firestoreDb = null;
+        let currentUser = null;
+        let records = [];
+        let unsubscribeProduction = null;
+
+        // Your Firebase Project Configuration (productionerp-52deb)
+        const DEFAULT_USER_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCI3xz083KbtwVXyepK5RyQgRlqwvVDFmI",
+            authDomain: "productionerp-52deb.firebaseapp.com",
+            projectId: "productionerp-52deb",
+            storageBucket: "productionerp-52deb.firebasestorage.app",
+            messagingSenderId: "738222479578",
+            appId: "1:738222479578:web:76710b2058637dd4632de3",
+            measurementId: "G-PMDBTZY2M9"
+        };
+
+        function getTodayStr() {
+            const d = new Date();
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bgClass = type === 'error'
+                ? 'bg-rose-600 text-white'
+                : 'bg-emerald-600 text-white';
+            toast.className = `${bgClass} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all duration-300`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function getProductionCollection() {
+            return collection(firestoreDb, 'diamond_production');
+        }
+
+        function getProductionDoc(docId) {
+            return doc(firestoreDb, 'diamond_production', String(docId));
+        }
+
+        window.toggleMobileSidebar = function(forceState) {
+            const sidebar = document.getElementById('mobileSidebar');
+            const backdrop = document.getElementById('mobileSidebarBackdrop');
+            if (!sidebar || !backdrop) return;
+            const isClosed = sidebar.classList.contains('-translate-x-full');
+            const shouldOpen = typeof forceState === 'boolean' ? forceState : isClosed;
+            if (shouldOpen) {
+                sidebar.classList.remove('-translate-x-full');
+                backdrop.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                backdrop.classList.add('hidden');
+            }
+        };
+
+        window.saveCustomFirebaseConfig = async function() {
+            const raw = (document.getElementById('customFirebaseConfigInput')?.value || '').trim();
+            if (!raw) {
+                showToast('Please paste your Firebase Config JSON first!', 'error');
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed.apiKey || !parsed.projectId) {
+                    showToast('Invalid Firebase config: apiKey and projectId are required!', 'error');
+                    return;
+                }
+                localStorage.setItem('diamond_erp_custom_firebase', JSON.stringify(parsed));
+                showToast('Connecting to your custom Firebase project...');
+                await initCloudDatabase();
+            } catch (err) {
+                showToast('Invalid JSON format! Paste valid Firebase config JSON.', 'error');
+            }
+        };
+
+        window.clearCustomFirebaseConfig = async function() {
+            localStorage.removeItem('diamond_erp_custom_firebase');
+            const inp = document.getElementById('customFirebaseConfigInput');
+            if (inp) inp.value = '';
+            showToast('Resetting to default Firebase Cloud DB...');
+            await initCloudDatabase();
+        };
+
+        window.testFirebaseConnection = async function() {
+            if (!firestoreDb) {
+                showToast('Firebase Firestore is not initialized yet!', 'error');
+                return;
+            }
+            try {
+                const testRef = doc(firestoreDb, 'erp_connection_check', 'status');
+                await setDoc(testRef, {
+                    projectId: 'productionerp-52deb',
+                    connectedAt: new Date().toISOString(),
+                    status: 'OK'
+                });
+                showToast('Firebase (productionerp-52deb) Read/Write Working 100%!');
+            } catch (err) {
+                console.error('Firebase test failed:', err);
+                showToast(`Firebase Error: ${err.message || 'Check Firestore Rules'}`, 'error');
+            }
+        };
+
+        window.switchView = function(viewName) {
+            document.querySelectorAll('.app-view').forEach(sec => sec.classList.add('hidden'));
+            const target = document.getElementById(`view-${viewName}`);
+            if (target) target.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                const isMatch = btn.getAttribute('data-nav') === viewName;
+                if (isMatch) {
+                    btn.classList.add('bg-blue-50', 'dark:bg-blue-950/50', 'text-blue-600', 'dark:text-blue-400');
+                    btn.classList.remove('text-slate-600', 'dark:text-slate-300');
+                } else {
+                    btn.classList.remove('bg-blue-50', 'dark:bg-blue-950/50', 'text-blue-600', 'dark:text-blue-400');
+                    btn.classList.add('text-slate-600', 'dark:text-slate-300');
+                }
+            });
+
+            if (viewName === 'dashboard') updateDashboardStats();
+            if (viewName === 'ls-entry') renderLsTable();
+            if (viewName === 'sarin-entry') {
+                populateSarinLotSelector();
+                renderSarinViewTable();
+            }
+            if (viewName === 'ghat-entry') {
+                populateGhatLotSelector();
+                renderGhatViewTable();
+            }
+            if (viewName === 'entry') renderFullSheetTable();
+            if (viewName === 'reports') renderReportsTable(currentReportGroupBy);
+        };
+
+        window.toggleTheme = function() {
+            const html = document.documentElement;
+            const isDark = html.classList.toggle('dark');
+            try {
+                sessionStorage.setItem('diamond_erp_theme', isDark ? 'dark' : 'light');
+            } catch (e) {}
+        };
+
+        function applySavedTheme() {
+            let saved = null;
+            try {
+                saved = sessionStorage.getItem('diamond_erp_theme');
+            } catch (e) {}
+            if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            }
+        }
+
+        // =========================================================================
+        // SQLITE EXPORT HELPER & FIREBASE CLOUD INITIALIZATION
+        // =========================================================================
+        function createSQLiteTableIfNeeded() {
+            if (!db) return;
+            db.run(`
+                CREATE TABLE IF NOT EXISTS diamond_production (
+                    id TEXT PRIMARY KEY,
+                    entry_date TEXT,
+                    kapan TEXT,
+                    pice INTEGER DEFAULT 0,
+                    tach_weight REAL DEFAULT 0,
+                    tayar_weight REAL DEFAULT 0,
+                    sarin_date TEXT DEFAULT '',
+                    plus_minus INTEGER DEFAULT 0,
+                    sarin_packet INTEGER DEFAULT 0,
+                    sarin_weight REAL DEFAULT 0,
+                    diff_pct REAL DEFAULT 0,
+                    sarin_operator TEXT DEFAULT '',
+                    ghat_packet INTEGER DEFAULT 0,
+                    ghat_weight REAL DEFAULT 0,
+                    ghat_pct REAL DEFAULT 0,
+                    operator_name TEXT DEFAULT '',
+                    pm_pice INTEGER DEFAULT 0,
+                    pm_weight REAL DEFAULT 0,
+                    clear_date TEXT DEFAULT ''
+                );
+            `);
+        }
+
+        function syncRecordsToSQLite() {
+            if (!db) return;
+            try {
+                db.run('DELETE FROM diamond_production;');
+                const stmt = db.prepare(`
+                    INSERT INTO diamond_production (
+                        id, entry_date, kapan, pice, packet, kachu_weight, tayar_weight,
+                        sarin_date, plus_minus, sarin_packet, sarin_weight, diff_pct, sarin_operator,
+                        ghat_packet, ghat_weight, ghat_pct, operator_name, pm_pice, pm_weight, clear_date
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `);
+                for (const r of records) {
+                    stmt.run([
+                        String(r.id), r.entry_date || '', r.kapan || '', Number(r.pice) || 0, Number(r.packet) || 0,
+                        Number(r.kachu_weight) || 0, Number(r.tayar_weight) || 0, r.sarin_date || '', Number(r.plus_minus) || 0,
+                        Number(r.sarin_packet) || 0, Number(r.sarin_weight) || 0, Number(r.diff_pct) || 0,
+                        r.sarin_operator || '', Number(r.ghat_packet) || 0, Number(r.ghat_weight) || 0,
+                        Number(r.ghat_pct) || 0, r.operator_name || '', Number(r.pm_pice) || 0,
+                        Number(r.pm_weight) || 0, r.clear_date || ''
+                    ]);
+                }
+                stmt.free();
+            } catch (err) {
+                console.warn('SQLite sync warning:', err);
+            }
+        }
+
+        async function initSQLiteEngine() {
+            try {
+                if (typeof initSqlJs === 'function') {
+                    const SQL = await initSqlJs({
+                        locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`
+                    });
+                    db = new SQL.Database();
+                    createSQLiteTableIfNeeded();
+                    syncRecordsToSQLite();
+                }
+            } catch (err) {
+                console.warn('SQL.js WASM export fallback active:', err);
+            }
+        }
+
+        async function initCloudDatabase() {
+            const badge = document.getElementById('dbStatusBadge');
+            const userBadge = document.getElementById('cloudUserBadge');
+
+            try {
+                if (unsubscribeProduction) {
+                    unsubscribeProduction();
+                    unsubscribeProduction = null;
+                }
+                for (const existingApp of getApps()) {
+                    await deleteApp(existingApp);
+                }
+
+                let firebaseConfig = DEFAULT_USER_FIREBASE_CONFIG;
+                try {
+                    const savedCustom = localStorage.getItem('diamond_erp_custom_firebase');
+                    if (savedCustom) {
+                        firebaseConfig = JSON.parse(savedCustom);
+                    }
+                } catch (e) {}
+
+                const inp = document.getElementById('customFirebaseConfigInput');
+                if (inp && firebaseConfig) {
+                    inp.value = JSON.stringify(firebaseConfig, null, 2);
+                }
+
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                firestoreDb = getFirestore(app);
+
+                try {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                } catch (authErr) {
+                    console.warn('Anonymous auth skipped or disabled in Firebase Console, using direct Firestore connection:', authErr);
+                    currentUser = { uid: 'factory-device' };
+                }
+
+                if (userBadge) {
+                    userBadge.textContent = `Connected (${firebaseConfig.projectId}) | UID: ${String(currentUser.uid).slice(0, 8)}...`;
+                }
+
+                unsubscribeProduction = onSnapshot(
+                    getProductionCollection(),
+                    (snapshot) => {
+                        const loaded = snapshot.docs.map(docSnap => ({
+                            id: docSnap.id,
+                            ...docSnap.data()
+                        }));
+                        loaded.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
+                        records = loaded;
+                        syncRecordsToSQLite();
+                        refreshAllViews();
+                    },
+                    (error) => {
+                        console.error('Firestore listener error:', error);
+                        if (badge) {
+                            badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Cloud Sync Error (${error.code || 'Rules'})`;
+                        }
+                        showToast('Cloud sync error. Check Firestore rules in Firebase Console.', 'error');
+                    }
+                );
+            } catch (err) {
+                console.error('Firebase initialization failed:', err);
+                if (badge) {
+                    badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Cloud Connection Failed`;
+                }
+            }
+        }
+
+        function refreshAllViews() {
+            const badge = document.getElementById('dbStatusBadge');
+            if (badge) {
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Online Cloud DB Live (${records.length} Lots)`;
+            }
+            updateDashboardStats();
+            renderLsTable();
+            populateSarinLotSelector();
+            renderSarinViewTable();
+            populateGhatLotSelector();
+            renderGhatViewTable();
+            renderFullSheetTable();
+        }
+
+        // =========================================================================
+        // 1. DASHBOARD STATS
+        // =========================================================================
+        function updateDashboardStats() {
+            const today = getTodayStr();
+            const todayLabel = document.getElementById('dashTodayDateLabel');
+            if (todayLabel) todayLabel.textContent = today;
+
+            const todayRecords = records.filter(r => r.entry_date === today);
+            const todayPice = todayRecords.reduce((sum, r) => sum + (Number(r.pice) || 0), 0);
+            const todaySarinPkt = todayRecords.reduce((sum, r) => sum + (Number(r.sarin_packet) || 0), 0);
+            const todayKachuWt = todayRecords.reduce((sum, r) => sum + (Number(r.kachu_weight) || 0), 0);
+            const todayTayarWt = todayRecords.reduce((sum, r) => sum + (Number(r.tayar_weight) || 0), 0);
+            const todaySarinWt = todayRecords.reduce((sum, r) => sum + (Number(r.sarin_weight) || 0), 0);
+
+            const totalPice = records.reduce((sum, r) => sum + (Number(r.pice) || 0), 0);
+            const totalPacket = records.reduce((sum, r) => sum + (Number(r.packet) || 0), 0);
+            const totalSarinPkt = records.reduce((sum, r) => sum + (Number(r.sarin_packet) || 0), 0);
+            const totalTayarWt = records.reduce((sum, r) => sum + (Number(r.tayar_weight) || 0), 0);
+            const totalGhatWt = records.reduce((sum, r) => sum + (Number(r.ghat_weight) || 0), 0);
+
+            const sarinCompleted = records.filter(r => isSarinCompleted(r)).length;
+            const pendingSarin = records.length - sarinCompleted;
+            const clearedLots = records.filter(r => (r.clear_date || '').trim() !== '').length;
+
+            const setText = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = val;
+            };
+
+            setText('dashTodayLots', todayRecords.length);
+            setText('dashTodayPice', todayPice);
+            setText('dashTodaySarinPkt', todaySarinPkt);
+            setText('dashTodayKachuWt', todayKachuWt.toFixed(3));
+            setText('dashTodayTayarWt', todayTayarWt.toFixed(3));
+            setText('dashTodaySarinWt', todaySarinWt.toFixed(3));
+
+            setText('dashTotalLots', records.length);
+            setText('dashTotalPice', totalPice);
+            setText('dashTotalPacket', totalPacket);
+            setText('dashTotalSarinPkt', totalSarinPkt);
+            setText('dashTotalTayarWt', totalTayarWt.toFixed(3));
+            setText('dashTotalGhatWt', totalGhatWt.toFixed(3));
+
+            setText('dashPendingSarin', pendingSarin);
+            setText('dashCompletedSarin', sarinCompleted);
+            setText('dashClearedLots', clearedLots);
+
+            const recentBody = document.getElementById('dashRecentTableBody');
+            if (recentBody) {
+                const recent = records.slice(0, 8);
+                if (recent.length === 0) {
+                    recentBody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-slate-400">No entries yet. Click "+ Add LS Entry" to get started!</td></tr>`;
+                } else {
+                    recentBody.innerHTML = recent.map(r => `
+                        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                            <td class="py-2.5 px-4">${r.entry_date || '-'}</td>
+                            <td class="py-2.5 px-4 font-bold text-blue-600 dark:text-blue-400">${r.kapan}</td>
+                            <td class="py-2.5 px-4 text-right">${r.pice}</td>
+                            <td class="py-2.5 px-4 text-right">${r.packet}</td>
+                            <td class="py-2.5 px-4 text-right font-semibold text-indigo-600 dark:text-indigo-400">${r.sarin_packet}</td>
+                            <td class="py-2.5 px-4 text-right font-semibold text-emerald-600 dark:text-emerald-400">${r.ghat_packet || 0}</td>
+                            <td class="py-2.5 px-4 text-right">${Number(r.tayar_weight || 0).toFixed(3)}</td>
+                            <td class="py-2.5 px-4 text-right font-semibold">${Number(r.ghat_weight || 0).toFixed(3)}</td>
+                            <td class="py-2.5 px-4">${r.clear_date || '<span class="text-slate-400 italic">Open</span>'}</td>
+                        </tr>
+                    `).join('');
+                }
+            }
+        }
+
+        // =========================================================================
+        // 2. LS ENTRY CRUD & TABLE RENDERING
+        // =========================================================================
+        function isSarinCompleted(rec) {
+            return (Number(rec.sarin_weight) || 0) > 0 || (rec.sarin_operator || '').trim() !== '';
+        }
+
+        function isGhatCompleted(rec) {
+            return (Number(rec.ghat_weight) || 0) > 0 || (rec.operator_name || '').trim() !== '';
+        }
+
+        window.handleLsFormSubmit = async function(event) {
+            event.preventDefault();
+            if (!currentUser || !firestoreDb) {
+                showToast('Cloud database is still connecting, please wait...', 'error');
+                return;
+            }
+
+            const editId = document.getElementById('lsRecordId').value;
+            const entry_date = document.getElementById('lsDate').value || getTodayStr();
+            const kapan = document.getElementById('lsKapan').value.trim();
+            const pice = parseInt(document.getElementById('lsPice').value, 10) || 0;
+            const packet = parseInt(document.getElementById('lsPacket').value, 10) || 0;
+            const kachu_weight = parseFloat(document.getElementById('lsKachuWt').value) || 0;
+            const tayar_weight = parseFloat(document.getElementById('lsTayarWt').value) || 0;
+
+            if (!kapan) {
+                showToast('Please enter Kapan number!', 'error');
+                return;
+            }
+
+            const saveBtn = document.getElementById('lsSaveBtn');
+            if (saveBtn) saveBtn.disabled = true;
+
+            try {
+                if (editId) {
+                    const existing = records.find(r => String(r.id) === String(editId));
+                    const plusMinus = existing ? (Number(existing.plus_minus) || 0) : 0;
+                    const sarin_packet = packet + plusMinus;
+                    const sarin_weight = existing ? (Number(existing.sarin_weight) || 0) : 0;
+                    const diff_pct = kachu_weight > 0 && sarin_weight > 0
+                        ? Number((((sarin_weight - tayar_weight) / kachu_weight) * 100).toFixed(2))
+                        : 0;
+
+                    const pm_pice = existing ? (Number(existing.pm_pice) || 0) : 0;
+                    const pm_weight = existing ? (Number(existing.pm_weight) || 0) : 0;
+                    const ghat_weight = existing ? (Number(existing.ghat_weight) || 0) : 0;
+                    const ghat_packet = sarin_packet - pm_pice;
+                    const ghat_pct = ghat_weight > 0
+                        ? Number((((tayar_weight - pm_weight) / ghat_weight) * 100).toFixed(2))
+                        : 0;
+
+                    await updateDoc(getProductionDoc(editId), {
+                        entry_date,
+                        kapan,
+                        pice,
+                        packet,
+                        kachu_weight,
+                        tayar_weight,
+                        sarin_packet,
+                        diff_pct,
+                        ghat_packet,
+                        ghat_pct,
+                        updated_at: Date.now()
+                    });
+                    showToast(`LS Entry "${kapan}" updated in Cloud!`);
+                } else {
+                    await addDoc(getProductionCollection(), {
+                        entry_date,
+                        kapan,
+                        pice,
+                        packet,
+                        kachu_weight,
+                        tayar_weight,
+                        sarin_date: '',
+                        plus_minus: 0,
+                        sarin_packet: packet,
+                        sarin_weight: 0,
+                        diff_pct: 0,
+                        sarin_operator: '',
+                        ghat_packet: packet,
+                        ghat_weight: 0,
+                        ghat_pct: 0,
+                        operator_name: '',
+                        pm_pice: 0,
+                        pm_weight: 0,
+                        clear_date: '',
+                        created_at: Date.now(),
+                        created_by: currentUser.uid
+                    });
+                    showToast(`LS Entry "${kapan}" saved to Cloud!`);
+                }
+                resetLsForm();
+            } catch (err) {
+                console.error('Error saving LS Entry:', err);
+                showToast('Failed to save LS Entry to Cloud!', 'error');
+            } finally {
+                if (saveBtn) saveBtn.disabled = false;
+            }
+        };
+
+        window.resetLsForm = function() {
+            const idEl = document.getElementById('lsRecordId');
+            if (idEl) idEl.value = '';
+            const titleEl = document.getElementById('lsFormTitle');
+            if (titleEl) titleEl.textContent = '2. LS Entry';
+            const dateEl = document.getElementById('lsDate');
+            if (dateEl) dateEl.value = getTodayStr();
+            const kapanEl = document.getElementById('lsKapan');
+            if (kapanEl) {
+                kapanEl.value = '';
+                kapanEl.focus();
+            }
+            const piceEl = document.getElementById('lsPice');
+            if (piceEl) piceEl.value = '';
+            const pktEl = document.getElementById('lsPacket');
+            if (pktEl) pktEl.value = '';
+            const kachuEl = document.getElementById('lsKachuWt');
+            if (kachuEl) kachuEl.value = '';
+            const tayarEl = document.getElementById('lsTayarWt');
+            if (tayarEl) tayarEl.value = '';
+        };
+
+        window.editLsRecord = function(id) {
+            const rec = records.find(r => String(r.id) === String(id));
+            if (!rec) return;
+            window.switchView('ls-entry');
+            document.getElementById('lsRecordId').value = rec.id;
+            document.getElementById('lsFormTitle').textContent = `Edit LS Entry: ${rec.kapan}`;
+            document.getElementById('lsDate').value = rec.entry_date || getTodayStr();
+            document.getElementById('lsKapan').value = rec.kapan || '';
+            document.getElementById('lsPice').value = rec.pice ?? '';
+            document.getElementById('lsPacket').value = rec.packet ?? '';
+            document.getElementById('lsKachuWt').value = rec.kachu_weight ?? '';
+            document.getElementById('lsTayarWt').value = rec.tayar_weight ?? '';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.deleteLsRecord = async function(id) {
+            if (!currentUser || !firestoreDb) return;
+            try {
+                await deleteDoc(getProductionDoc(id));
+                showToast('Entry deleted from Cloud');
+            } catch (err) {
+                console.error('Error deleting record:', err);
+                showToast('Failed to delete entry', 'error');
+            }
+        };
+
+        window.renderLsTable = function() {
+            const tbody = document.getElementById('lsTableBody');
+            if (!tbody) return;
+            const query = (document.getElementById('lsTableSearch')?.value || '').toLowerCase().trim();
+            const filtered = records.filter(r =>
+                !query ||
+                (r.kapan || '').toLowerCase().includes(query) ||
+                (r.entry_date || '').toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">No LS entries yet. Fill out the form above and click "Save LS Entry".</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const done = isSarinCompleted(r);
+                const safeId = String(r.id).replace(/'/g, "\\'");
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <td class="py-3 px-4 whitespace-nowrap space-x-2">
+                            <button type="button" onclick="editLsRecord('${safeId}')" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer">Edit</button>
+                            <button type="button" onclick="openSarinForRecord('${safeId}')" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer">Sarin</button>
+                            <button type="button" onclick="openGhatForRecord('${safeId}')" class="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer">Ghat</button>
+                            <button type="button" onclick="deleteLsRecord('${safeId}')" class="text-rose-600 dark:text-rose-400 font-semibold hover:underline cursor-pointer">Delete</button>
+                        </td>
+                        <td class="py-3 px-4">${r.entry_date || '-'}</td>
+                        <td class="py-3 px-4 font-bold text-blue-600 dark:text-blue-400">${r.kapan}</td>
+                        <td class="py-3 px-4 text-right">${r.pice}</td>
+                        <td class="py-3 px-4 text-right font-semibold">${r.packet}</td>
+                        <td class="py-3 px-4 text-right">${Number(r.kachu_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-4 text-right font-semibold text-emerald-600 dark:text-emerald-400">${Number(r.tayar_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-4">
+                            ${done
+                                ? `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">✓ Completed</span>`
+                                : `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">⏳ Pending</span>`
+                            }
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        // =========================================================================
+        // 3. SARIN / 4P ENTRY (FIELDS 7 TO 11)
+        // =========================================================================
+        window.filterAndSelectSarinLot = function(filterText) {
+            populateSarinLotSelector(filterText);
+            const q = (filterText || '').trim().toLowerCase();
+            if (!q) return;
+            const exact = records.find(r => (r.kapan || '').toLowerCase() === q);
+            if (exact) {
+                const select = document.getElementById('sarinLotSelector');
+                if (select) {
+                    select.value = String(exact.id);
+                    window.loadLsRecordIntoSarinForm(exact.id);
+                }
+            }
+        };
+
+        function populateSarinLotSelector(filterText = '', includeId = null) {
+            const select = document.getElementById('sarinLotSelector');
+            const countBadge = document.getElementById('sarinStep1Count');
+            if (!select) return;
+            const currentVal = includeId ? String(includeId) : select.value;
+            const q = (filterText || document.getElementById('sarinStep1Filter')?.value || '').trim().toLowerCase();
+
+            const baseLots = q
+                ? records
+                : records.filter(r => !isSarinCompleted(r) || String(r.id) === currentVal);
+
+            const matching = baseLots.filter(r =>
+                !q ||
+                (r.kapan || '').toLowerCase().includes(q) ||
+                (r.entry_date || '').toLowerCase().includes(q)
+            );
+
+            if (countBadge) {
+                countBadge.textContent = q
+                    ? `${matching.length} Found (All)`
+                    : `${matching.length} Pending Lots`;
+            }
+
+            const placeholderText = q
+                ? `-- Choose Kapan / Date (${matching.length} Found) --`
+                : `-- Choose Pending Kapan / Date (${matching.length} Pending) --`;
+
+            select.innerHTML = `<option value="">${placeholderText}</option>` +
+                matching.map(r => {
+                    const status = isSarinCompleted(r) ? '✓ Completed' : '⏳ Pending Sarin';
+                    return `<option value="${r.id}">${r.kapan}  |  ${r.entry_date}  |  Pkt: ${r.packet}  |  Tayar Wt: ${Number(r.tayar_weight || 0).toFixed(3)} (${status})</option>`;
+                }).join('');
+
+            if (currentVal && matching.some(r => String(r.id) === String(currentVal))) {
+                select.value = currentVal;
+            }
+        }
+
+        window.openSarinForRecord = function(id) {
+            window.switchView('sarin-entry');
+            const filterInput = document.getElementById('sarinStep1Filter');
+            if (filterInput) filterInput.value = '';
+            populateSarinLotSelector('', id);
+            const select = document.getElementById('sarinLotSelector');
+            if (select) {
+                select.value = String(id);
+                window.loadLsRecordIntoSarinForm(id);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.loadLsRecordIntoSarinForm = function(id) {
+            const previewBox = document.getElementById('sarinLsPreviewBox');
+            const badge = document.getElementById('sarinSelectedBadge');
+            const rec = records.find(r => String(r.id) === String(id));
+
+            if (!rec) {
+                document.getElementById('sarinRecordId').value = '';
+                if (previewBox) previewBox.classList.add('hidden');
+                if (badge) badge.textContent = 'Select a Kapan Lot';
+                return;
+            }
+
+            document.getElementById('sarinRecordId').value = rec.id;
+            if (previewBox) previewBox.classList.remove('hidden');
+            if (badge) badge.textContent = `Selected: ${rec.kapan}`;
+
+            document.getElementById('prevLsDate').textContent = rec.entry_date || '-';
+            document.getElementById('prevLsKapan').textContent = rec.kapan || '-';
+            document.getElementById('prevLsPice').textContent = rec.pice ?? 0;
+            document.getElementById('prevLsPacket').textContent = rec.packet ?? 0;
+            document.getElementById('prevLsKachuWt').textContent = Number(rec.kachu_weight || 0).toFixed(3);
+            document.getElementById('prevLsTayarWt').textContent = Number(rec.tayar_weight || 0).toFixed(3);
+
+            document.getElementById('sarinDateInput').value = rec.sarin_date || getTodayStr();
+            document.getElementById('sarinPlusMinus').value = rec.plus_minus ?? 0;
+            document.getElementById('sarinWeightInput').value = rec.sarin_weight ? rec.sarin_weight : '';
+            document.getElementById('sarinOperatorInput').value = rec.sarin_operator || '';
+
+            window.calculateSarinViewFields();
+        };
+
+        window.calculateSarinViewFields = function() {
+            const id = document.getElementById('sarinRecordId').value;
+            const rec = records.find(r => String(r.id) === String(id));
+            const basePacket = rec ? (Number(rec.packet) || 0) : 0;
+            const kachuWt = rec ? (Number(rec.kachu_weight) || 0) : 0;
+            const tayarWt = rec ? (Number(rec.tayar_weight) || 0) : 0;
+
+            const plusMinus = parseInt(document.getElementById('sarinPlusMinus').value, 10) || 0;
+            const sarinPacket = basePacket + plusMinus;
+            document.getElementById('sarinPacketAuto').value = sarinPacket;
+
+            const sarinWt = parseFloat(document.getElementById('sarinWeightInput').value) || 0;
+            let diffPct = 0;
+            if (kachuWt > 0 && sarinWt > 0) {
+                diffPct = ((sarinWt - tayarWt) / kachuWt) * 100;
+            }
+            document.getElementById('sarinDiffPctAuto').value = `${diffPct >= 0 && sarinWt > 0 ? '+' : ''}${diffPct.toFixed(2)}%`;
+        };
+
+        window.handleSarinFormSubmit = async function(event) {
+            event.preventDefault();
+            if (!currentUser || !firestoreDb) {
+                showToast('Cloud database is still connecting, please wait...', 'error');
+                return;
+            }
+
+            const id = document.getElementById('sarinRecordId').value || document.getElementById('sarinLotSelector').value;
+            const rec = records.find(r => String(r.id) === String(id));
+
+            if (!rec) {
+                showToast('Please select a saved LS Kapan first!', 'error');
+                return;
+            }
+
+            const sarin_date = document.getElementById('sarinDateInput').value || getTodayStr();
+            const plus_minus = parseInt(document.getElementById('sarinPlusMinus').value, 10) || 0;
+            const sarin_packet = (Number(rec.packet) || 0) + plus_minus;
+            const sarin_weight = parseFloat(document.getElementById('sarinWeightInput').value) || 0;
+            const kachu_weight = Number(rec.kachu_weight) || 0;
+            const tayar_weight = Number(rec.tayar_weight) || 0;
+            const diff_pct = kachu_weight > 0 && sarin_weight > 0
+                ? Number((((sarin_weight - tayar_weight) / kachu_weight) * 100).toFixed(2))
+                : 0;
+            const sarin_operator = document.getElementById('sarinOperatorInput').value.trim();
+
+            const pm_pice = Number(rec.pm_pice) || 0;
+            const ghat_packet = sarin_packet - pm_pice;
+
+            const saveBtn = document.getElementById('sarinSaveBtn');
+            if (saveBtn) saveBtn.disabled = true;
+
+            try {
+                await updateDoc(getProductionDoc(rec.id), {
+                    sarin_date,
+                    plus_minus,
+                    sarin_packet,
+                    sarin_weight,
+                    diff_pct,
+                    sarin_operator,
+                    ghat_packet,
+                    updated_at: Date.now()
+                });
+                showToast(`Sarin / 4P Entry updated for Kapan "${rec.kapan}"!`);
+                window.resetSarinForm();
+            } catch (err) {
+                console.error('Error updating Sarin entry:', err);
+                showToast('Failed to update Sarin / 4P Entry!', 'error');
+            } finally {
+                if (saveBtn) saveBtn.disabled = false;
+            }
+        };
+
+        window.resetSarinForm = function() {
+            document.getElementById('sarinRecordId').value = '';
+            document.getElementById('sarinLotSelector').value = '';
+            document.getElementById('sarinLsPreviewBox').classList.add('hidden');
+            document.getElementById('sarinSelectedBadge').textContent = 'Select a Kapan Lot';
+            document.getElementById('sarinDateInput').value = getTodayStr();
+            document.getElementById('sarinPlusMinus').value = 0;
+            document.getElementById('sarinPacketAuto').value = 0;
+            document.getElementById('sarinWeightInput').value = '';
+            document.getElementById('sarinDiffPctAuto').value = '0.00%';
+            document.getElementById('sarinOperatorInput').value = '';
+        };
+
+        window.renderSarinViewTable = function() {
+            const tbody = document.getElementById('sarinTableBody');
+            if (!tbody) return;
+            const query = (document.getElementById('sarinTableSearch')?.value || '').toLowerCase().trim();
+            const filtered = records.filter(r =>
+                !query ||
+                (r.kapan || '').toLowerCase().includes(query) ||
+                (r.sarin_operator || '').toLowerCase().includes(query) ||
+                (r.sarin_date || '').toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">No LS lots available yet. Add a lot in "2. LS Entry" first.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const diff = Number(r.diff_pct || 0);
+                const diffColor = diff > 0 ? 'text-emerald-600 dark:text-emerald-400' : (diff < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500');
+                const safeId = String(r.id).replace(/'/g, "\\'");
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <td class="py-3 px-3">
+                            <button type="button" onclick="openSarinForRecord('${safeId}')"
+                                class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
+                                Edit / Add Sarin
+                            </button>
+                        </td>
+                        <td class="py-3 px-3">${r.entry_date || '-'}</td>
+                        <td class="py-3 px-3 font-medium text-indigo-600 dark:text-indigo-400">${r.sarin_date || '-'}</td>
+                        <td class="py-3 px-3 font-bold text-blue-600 dark:text-blue-400">${r.kapan}</td>
+                        <td class="py-3 px-3 text-right">${r.packet}</td>
+                        <td class="py-3 px-3 text-right">${r.plus_minus >= 0 ? '+' + r.plus_minus : r.plus_minus}</td>
+                        <td class="py-3 px-3 text-right font-bold text-indigo-600 dark:text-indigo-400">${r.sarin_packet}</td>
+                        <td class="py-3 px-3 text-right">${Number(r.tayar_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-3 text-right font-semibold">${Number(r.sarin_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-3 text-right font-bold ${diffColor}">${diff.toFixed(2)}%</td>
+                        <td class="py-3 px-3 font-medium">${r.sarin_operator || '<span class="text-slate-400 italic">Pending</span>'}</td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        // =========================================================================
+        // 4. GHAT & P-M ENTRY (FIELDS 12 TO 18)
+        // =========================================================================
+        window.filterAndSelectGhatLot = function(filterText) {
+            populateGhatLotSelector(filterText);
+            const q = (filterText || '').trim().toLowerCase();
+            if (!q) return;
+            const exact = records.find(r => (r.kapan || '').toLowerCase() === q);
+            if (exact) {
+                const select = document.getElementById('ghatLotSelector');
+                if (select) {
+                    select.value = String(exact.id);
+                    window.loadRecordIntoGhatForm(exact.id);
+                }
+            }
+        };
+
+        function populateGhatLotSelector(filterText = '', includeId = null) {
+            const select = document.getElementById('ghatLotSelector');
+            const countBadge = document.getElementById('ghatStep1Count');
+            if (!select) return;
+            const currentVal = includeId ? String(includeId) : select.value;
+            const q = (filterText || document.getElementById('ghatStep1Filter')?.value || '').trim().toLowerCase();
+
+            const baseLots = q
+                ? records
+                : records.filter(r => !isGhatCompleted(r) || String(r.id) === currentVal);
+
+            const matching = baseLots.filter(r =>
+                !q ||
+                (r.kapan || '').toLowerCase().includes(q) ||
+                (r.entry_date || '').toLowerCase().includes(q)
+            );
+
+            if (countBadge) {
+                countBadge.textContent = q
+                    ? `${matching.length} Found (All)`
+                    : `${matching.length} Pending Ghat Lots`;
+            }
+
+            const placeholderText = q
+                ? `-- Choose Kapan / Date (${matching.length} Found) --`
+                : `-- Choose Pending Ghat Kapan (${matching.length} Pending) --`;
+
+            select.innerHTML = `<option value="">${placeholderText}</option>` +
+                matching.map(r => {
+                    const status = isGhatCompleted(r) ? '✓ Completed' : '⏳ Pending Ghat';
+                    return `<option value="${r.id}">${r.kapan}  |  Sarin Pkt: ${r.sarin_packet}  |  Tayar Wt: ${Number(r.tayar_weight || 0).toFixed(3)} (${status})</option>`;
+                }).join('');
+
+            if (currentVal && matching.some(r => String(r.id) === String(currentVal))) {
+                select.value = currentVal;
+            }
+        }
+
+        window.openGhatForRecord = function(id) {
+            window.switchView('ghat-entry');
+            const filterInput = document.getElementById('ghatStep1Filter');
+            if (filterInput) filterInput.value = '';
+            populateGhatLotSelector('', id);
+            const select = document.getElementById('ghatLotSelector');
+            if (select) {
+                select.value = String(id);
+                window.loadRecordIntoGhatForm(id);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.loadRecordIntoGhatForm = function(id) {
+            const previewBox = document.getElementById('ghatPreviewBox');
+            const badge = document.getElementById('ghatSelectedBadge');
+            const rec = records.find(r => String(r.id) === String(id));
+
+            if (!rec) {
+                document.getElementById('ghatRecordId').value = '';
+                if (previewBox) previewBox.classList.add('hidden');
+                if (badge) badge.textContent = 'Select a Kapan Lot';
+                return;
+            }
+
+            document.getElementById('ghatRecordId').value = rec.id;
+            if (previewBox) previewBox.classList.remove('hidden');
+            if (badge) badge.textContent = `Selected: ${rec.kapan}`;
+
+            document.getElementById('prevGhatDate').textContent = rec.entry_date || '-';
+            document.getElementById('prevGhatKapan').textContent = rec.kapan || '-';
+            document.getElementById('prevGhatSarinPkt').textContent = rec.sarin_packet ?? 0;
+            document.getElementById('prevGhatTayarWt').textContent = Number(rec.tayar_weight || 0).toFixed(3);
+            document.getElementById('prevGhatSarinWt').textContent = Number(rec.sarin_weight || 0).toFixed(3);
+            document.getElementById('prevGhatSarinOp').textContent = rec.sarin_operator || '-';
+
+            document.getElementById('ghatPmPiceInput').value = rec.pm_pice ?? 0;
+            document.getElementById('ghatPmWeightInput').value = rec.pm_weight ? rec.pm_weight : '';
+            document.getElementById('ghatWeightInput').value = rec.ghat_weight ? rec.ghat_weight : '';
+            document.getElementById('ghatOperatorInput').value = rec.operator_name || '';
+            document.getElementById('ghatClearDateInput').value = rec.clear_date || getTodayStr();
+
+            window.calculateGhatViewFields();
+        };
+
+        window.calculateGhatViewFields = function() {
+            const id = document.getElementById('ghatRecordId').value;
+            const rec = records.find(r => String(r.id) === String(id));
+            const sarinPacket = rec ? (Number(rec.sarin_packet) || 0) : 0;
+            const tayarWt = rec ? (Number(rec.tayar_weight) || 0) : 0;
+
+            const pmPacket = parseInt(document.getElementById('ghatPmPiceInput').value, 10) || 0;
+            const pmSarinWt = parseFloat(document.getElementById('ghatPmWeightInput').value) || 0;
+            const ghatWt = parseFloat(document.getElementById('ghatWeightInput').value) || 0;
+
+            // Ghat Packet = Sarin Packet - P-M Packet
+            const ghatPacket = sarinPacket - pmPacket;
+            document.getElementById('ghatPacketAuto').value = ghatPacket;
+
+            // (%) = ((Tayar Weight - P-M Sarin Weight) / Ghat Weight) * 100
+            let ghatPct = 0;
+            if (ghatWt > 0) {
+                ghatPct = ((tayarWt - pmSarinWt) / ghatWt) * 100;
+            }
+            document.getElementById('ghatPctAuto').value = `${ghatPct.toFixed(2)}%`;
+        };
+
+        window.handleGhatFormSubmit = async function(event) {
+            event.preventDefault();
+            if (!currentUser || !firestoreDb) {
+                showToast('Cloud database is still connecting, please wait...', 'error');
+                return;
+            }
+
+            const id = document.getElementById('ghatRecordId').value || document.getElementById('ghatLotSelector').value;
+            const rec = records.find(r => String(r.id) === String(id));
+
+            if (!rec) {
+                showToast('Please select a Kapan Lot first!', 'error');
+                return;
+            }
+
+            const sarin_packet = Number(rec.sarin_packet) || 0;
+            const tayar_weight = Number(rec.tayar_weight) || 0;
+            const pm_pice = parseInt(document.getElementById('ghatPmPiceInput').value, 10) || 0;
+            const pm_weight = parseFloat(document.getElementById('ghatPmWeightInput').value) || 0;
+            const ghat_packet = sarin_packet - pm_pice;
+            const ghat_weight = parseFloat(document.getElementById('ghatWeightInput').value) || 0;
+            const ghat_pct = ghat_weight > 0
+                ? Number((((tayar_weight - pm_weight) / ghat_weight) * 100).toFixed(2))
+                : 0;
+            const operator_name = document.getElementById('ghatOperatorInput').value.trim();
+            const clear_date = document.getElementById('ghatClearDateInput').value || getTodayStr();
+
+            const saveBtn = document.getElementById('ghatSaveBtn');
+            if (saveBtn) saveBtn.disabled = true;
+
+            try {
+                await updateDoc(getProductionDoc(rec.id), {
+                    pm_pice,
+                    pm_weight,
+                    ghat_packet,
+                    ghat_weight,
+                    ghat_pct,
+                    operator_name,
+                    clear_date,
+                    updated_at: Date.now()
+                });
+                showToast(`Ghat & P-M Entry saved for Kapan "${rec.kapan}"!`);
+                window.resetGhatForm();
+            } catch (err) {
+                console.error('Error saving Ghat & P-M entry:', err);
+                showToast('Failed to save Ghat & P-M Entry!', 'error');
+            } finally {
+                if (saveBtn) saveBtn.disabled = false;
+            }
+        };
+
+        window.resetGhatForm = function() {
+            document.getElementById('ghatRecordId').value = '';
+            document.getElementById('ghatLotSelector').value = '';
+            document.getElementById('ghatPreviewBox').classList.add('hidden');
+            document.getElementById('ghatSelectedBadge').textContent = 'Select a Kapan Lot';
+            document.getElementById('ghatPmPiceInput').value = 0;
+            document.getElementById('ghatPmWeightInput').value = '';
+            document.getElementById('ghatPacketAuto').value = 0;
+            document.getElementById('ghatWeightInput').value = '';
+            document.getElementById('ghatPctAuto').value = '0.00%';
+            document.getElementById('ghatOperatorInput').value = '';
+            document.getElementById('ghatClearDateInput').value = getTodayStr();
+        };
+
+        window.renderGhatViewTable = function() {
+            const tbody = document.getElementById('ghatTableBody');
+            if (!tbody) return;
+            const query = (document.getElementById('ghatTableSearch')?.value || '').toLowerCase().trim();
+            const filtered = records.filter(r =>
+                !query ||
+                (r.kapan || '').toLowerCase().includes(query) ||
+                (r.operator_name || '').toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">No lots available yet.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const safeId = String(r.id).replace(/'/g, "\\'");
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <td class="py-3 px-3">
+                            <button type="button" onclick="openGhatForRecord('${safeId}')"
+                                class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+                                Edit / Add Ghat
+                            </button>
+                        </td>
+                        <td class="py-3 px-3 font-bold text-blue-600 dark:text-blue-400">${r.kapan}</td>
+                        <td class="py-3 px-3 text-right">${r.sarin_packet || 0}</td>
+                        <td class="py-3 px-3 text-right">${r.pm_pice || 0}</td>
+                        <td class="py-3 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">${r.ghat_packet ?? (Number(r.sarin_packet || 0) - Number(r.pm_pice || 0))}</td>
+                        <td class="py-3 px-3 text-right">${Number(r.tayar_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-3 text-right">${Number(r.pm_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-3 text-right font-semibold">${Number(r.ghat_weight || 0).toFixed(3)}</td>
+                        <td class="py-3 px-3 text-right font-bold text-indigo-600 dark:text-indigo-400">${Number(r.ghat_pct || 0).toFixed(2)}%</td>
+                        <td class="py-3 px-3">${r.operator_name || '<span class="text-slate-400 italic">Pending</span>'}</td>
+                        <td class="py-3 px-3">${r.clear_date || '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        // =========================================================================
+        // 5. FULL SHEET & 6. REPORTS & 7. EXPORT/IMPORT
+        // =========================================================================
+        let currentReportGroupBy = 'kapan';
+        let currentReportRows = [];
+
+        function getGroupedReportRows(groupBy) {
+            const searchQuery = (document.getElementById('reportsSearchInput')?.value || '').toLowerCase().trim();
+            const map = new Map();
+
+            for (const r of records) {
+                const rawKey = groupBy === 'kapan'
+                    ? r.kapan
+                    : (groupBy === 'sarin_operator' ? (r.sarin_operator || 'Unassigned') : (r.operator_name || 'Unassigned'));
+                const key = rawKey || 'Unknown';
+                if (!map.has(key)) {
+                    map.set(key, { key, lots: 0, pice: 0, packet: 0, sarinPkt: 0, ghatPkt: 0, tayar: 0, sarinWt: 0, ghatWt: 0 });
+                }
+                const item = map.get(key);
+                item.lots += 1;
+                item.pice += Number(r.pice) || 0;
+                item.packet += Number(r.packet) || 0;
+                item.sarinPkt += Number(r.sarin_packet) || 0;
+                item.ghatPkt += Number(r.ghat_packet) || 0;
+                item.tayar += Number(r.tayar_weight) || 0;
+                item.sarinWt += Number(r.sarin_weight) || 0;
+                item.ghatWt += Number(r.ghat_weight) || 0;
+            }
+
+            const allRows = Array.from(map.values());
+            if (!searchQuery) return allRows;
+            return allRows.filter(row => row.key.toLowerCase().includes(searchQuery));
+        }
+
+        function updateReportTabStyles(groupBy) {
+            const btns = {
+                kapan: document.getElementById('repBtnKapan'),
+                sarin_operator: document.getElementById('repBtnSarinOp'),
+                operator_name: document.getElementById('repBtnGhatOp')
+            };
+            Object.entries(btns).forEach(([key, btn]) => {
+                if (!btn) return;
+                if (key === groupBy) {
+                    btn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 text-white cursor-pointer';
+                } else {
+                    btn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer';
+                }
+            });
+        }
+
+        window.renderFullSheetTable = function() {
+            const tbody = document.getElementById('fullSheetTableBody');
+            if (!tbody) return;
+            const query = (document.getElementById('fullSheetSearch')?.value || '').toLowerCase().trim();
+            const filtered = records.filter(r =>
+                !query ||
+                (r.kapan || '').toLowerCase().includes(query) ||
+                (r.sarin_operator || '').toLowerCase().includes(query) ||
+                (r.operator_name || '').toLowerCase().includes(query) ||
+                (r.entry_date || '').toLowerCase().includes(query) ||
+                (r.sarin_date || '').toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="20" class="py-8 text-center text-slate-400">No production records found.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const safeId = String(r.id).replace(/'/g, "\\'");
+                const diff = Number(r.diff_pct || 0);
+                const diffColor = diff > 0 ? 'text-emerald-600 dark:text-emerald-400' : (diff < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500');
+                return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <td class="py-2.5 px-3 space-x-2">
+                            <button type="button" onclick="editLsRecord('${safeId}')" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer">LS</button>
+                            <button type="button" onclick="openSarinForRecord('${safeId}')" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer">Sarin</button>
+                            <button type="button" onclick="openGhatForRecord('${safeId}')" class="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer">Ghat</button>
+                            <button type="button" onclick="deleteLsRecord('${safeId}')" class="text-rose-600 dark:text-rose-400 font-semibold hover:underline cursor-pointer">Del</button>
+                        </td>
+                        <td class="py-2.5 px-3">${r.entry_date || '-'}</td>
+                        <td class="py-2.5 px-3 font-bold text-blue-600 dark:text-blue-400">${r.kapan || '-'}</td>
+                        <td class="py-2.5 px-3 text-right">${r.pice ?? 0}</td>
+                        <td class="py-2.5 px-3 text-right">${r.packet ?? 0}</td>
+                        <td class="py-2.5 px-3 text-right">${Number(r.kachu_weight || 0).toFixed(3)}</td>
+                        <td class="py-2.5 px-3 text-right font-semibold">${Number(r.tayar_weight || 0).toFixed(3)}</td>
+                        <td class="py-2.5 px-3 text-indigo-600 dark:text-indigo-400">${r.sarin_date || '-'}</td>
+                        <td class="py-2.5 px-3 text-right">${(Number(r.plus_minus) || 0) >= 0 ? '+' + (Number(r.plus_minus) || 0) : r.plus_minus}</td>
+                        <td class="py-2.5 px-3 text-right font-semibold text-indigo-600 dark:text-indigo-400">${r.sarin_packet ?? 0}</td>
+                        <td class="py-2.5 px-3 text-right">${Number(r.sarin_weight || 0).toFixed(3)}</td>
+                        <td class="py-2.5 px-3 text-right font-bold ${diffColor}">${diff.toFixed(2)}%</td>
+                        <td class="py-2.5 px-3">${r.sarin_operator || '-'}</td>
+                        <td class="py-2.5 px-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">${r.ghat_packet ?? 0}</td>
+                        <td class="py-2.5 px-3 text-right">${Number(r.ghat_weight || 0).toFixed(3)}</td>
+                        <td class="py-2.5 px-3 text-right font-bold text-indigo-600 dark:text-indigo-400">${Number(r.ghat_pct || 0).toFixed(2)}%</td>
+                        <td class="py-2.5 px-3">${r.operator_name || '-'}</td>
+                        <td class="py-2.5 px-3 text-right">${r.pm_pice ?? 0}</td>
+                        <td class="py-2.5 px-3 text-right">${Number(r.pm_weight || 0).toFixed(3)}</td>
+                        <td class="py-2.5 px-3">${r.clear_date || '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        window.renderReportsTable = function(groupBy) {
+            if (groupBy) {
+                currentReportGroupBy = groupBy;
+            }
+            const activeGroup = currentReportGroupBy;
+            updateReportTabStyles(activeGroup);
+
+            const tbody = document.getElementById('reportsTableBody');
+            const header = document.getElementById('reportGroupHeader');
+            if (!tbody) return;
+
+            if (header) {
+                header.textContent = activeGroup === 'kapan'
+                    ? 'Kapan'
+                    : (activeGroup === 'sarin_operator' ? 'Sarin Operator' : 'Ghat Operator');
+            }
+
+            const rows = getGroupedReportRows(activeGroup);
+            currentReportRows = rows;
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">No matching report data found.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(g => `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <td class="py-3 px-4 font-bold text-blue-600 dark:text-blue-400">${g.key}</td>
+                    <td class="py-3 px-4 text-right">${g.lots}</td>
+                    <td class="py-3 px-4 text-right">${g.pice}</td>
+                    <td class="py-3 px-4 text-right">${g.packet}</td>
+                    <td class="py-3 px-4 text-right font-semibold text-indigo-600 dark:text-indigo-400">${g.sarinPkt}</td>
+                    <td class="py-3 px-4 text-right font-semibold text-emerald-600 dark:text-emerald-400">${g.ghatPkt}</td>
+                    <td class="py-3 px-4 text-right">${g.tayar.toFixed(3)}</td>
+                    <td class="py-3 px-4 text-right">${g.sarinWt.toFixed(3)}</td>
+                    <td class="py-3 px-4 text-right font-semibold">${g.ghatWt.toFixed(3)}</td>
+                </tr>
+            `).join('');
+        };
+
+        window.exportReportPDF = function() {
+            const rows = getGroupedReportRows(currentReportGroupBy);
+            if (!rows || rows.length === 0) {
+                showToast('No report rows to export!', 'error');
+                return;
+            }
+
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                showToast('PDF library still loading, please try again.', 'error');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const docPdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+
+            const groupTitle = currentReportGroupBy === 'kapan'
+                ? 'Kapan'
+                : (currentReportGroupBy === 'sarin_operator' ? 'Sarin Operator' : 'Ghat Operator');
+
+            docPdf.setFontSize(16);
+            docPdf.text(`Diamond Sarin & Production ERP - ${groupTitle} Report`, 40, 40);
+            docPdf.setFontSize(10);
+            docPdf.setTextColor(100);
+            docPdf.text(`Generated Date: ${getTodayStr()}   |   Total Groups: ${rows.length}`, 40, 58);
+
+            const totals = rows.reduce((acc, r) => {
+                acc.lots += r.lots;
+                acc.pice += r.pice;
+                acc.packet += r.packet;
+                acc.sarinPkt += r.sarinPkt;
+                acc.ghatPkt += r.ghatPkt;
+                acc.tayar += r.tayar;
+                acc.sarinWt += r.sarinWt;
+                acc.ghatWt += r.ghatWt;
+                return acc;
+            }, { lots: 0, pice: 0, packet: 0, sarinPkt: 0, ghatPkt: 0, tayar: 0, sarinWt: 0, ghatWt: 0 });
+
+            const bodyData = rows.map(g => [
+                g.key,
+                g.lots,
+                g.pice,
+                g.packet,
+                g.sarinPkt,
+                g.ghatPkt,
+                g.tayar.toFixed(3),
+                g.sarinWt.toFixed(3),
+                g.ghatWt.toFixed(3)
+            ]);
+
+            bodyData.push([
+                'TOTAL',
+                totals.lots,
+                totals.pice,
+                totals.packet,
+                totals.sarinPkt,
+                totals.ghatPkt,
+                totals.tayar.toFixed(3),
+                totals.sarinWt.toFixed(3),
+                totals.ghatWt.toFixed(3)
+            ]);
+
+            docPdf.autoTable({
+                startY: 72,
+                head: [[groupTitle, 'Lots', 'Total Pice', 'LS Packet', 'Sarin Packet', 'Ghat Packet', 'Tayar Wt.', 'Sarin Wt.', 'Ghat Wt.']],
+                body: bodyData,
+                theme: 'grid',
+                headStyles: { fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold' },
+                styles: { fontSize: 9, cellPadding: 6 },
+                columnStyles: {
+                    0: { fontStyle: 'bold' },
+                    1: { halign: 'right' },
+                    2: { halign: 'right' },
+                    3: { halign: 'right' },
+                    4: { halign: 'right' },
+                    5: { halign: 'right' },
+                    6: { halign: 'right' },
+                    7: { halign: 'right' },
+                    8: { halign: 'right' }
+                },
+                didParseCell: function(data) {
+                    if (data.row.index === bodyData.length - 1) {
+                        data.cell.styles.fontStyle = 'bold';
+                        data.cell.styles.fillColor = [241, 245, 249];
+                    }
+                }
+            });
+
+            docPdf.save(`diamond_${currentReportGroupBy}_report_${getTodayStr()}.pdf`);
+            showToast('PDF Report downloaded!');
+        };
+
+        window.exportSQLiteDB = function() {
+            if (!db) {
+                const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `diamond_factory_${getTodayStr()}.json`;
+                a.click();
+                showToast('Backup JSON exported!');
+                return;
+            }
+            syncRecordsToSQLite();
+            const binaryArray = db.export();
+            const blob = new Blob([binaryArray], { type: 'application/x-sqlite3' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `diamond_factory_${getTodayStr()}.sqlite`;
+            a.click();
+            showToast('SQLite database exported!');
+        };
+
+        window.importSQLiteDB = function(event) {
+            const file = event.target.files?.[0];
+            if (!file || !currentUser || !firestoreDb) return;
+            const reader = new FileReader();
+            reader.onload = async function () {
+                try {
+                    if (db && window.SQL) {
+                        const uints = new Uint8Array(reader.result);
+                        const tempDb = new window.SQL.Database(uints);
+                        const res = tempDb.exec('SELECT * FROM diamond_production');
+                        if (res[0]) {
+                            const cols = res[0].columns;
+                            const imported = res[0].values.map(row => {
+                                const obj = {};
+                                cols.forEach((c, i) => {
+                                    if (c !== 'id') obj[c] = row[i];
+                                });
+                                obj.created_at = Date.now();
+                                obj.created_by = currentUser.uid;
+                                return obj;
+                            });
+                            for (const item of imported) {
+                                await addDoc(getProductionCollection(), item);
+                            }
+                            showToast(`Uploaded ${imported.length} records to Online Cloud DB!`);
+                        }
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast('Invalid SQLite file', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        };
+
+        window.exportCSV = function() {
+            const headers = [
+                'Date', 'Kapan', 'Pice', 'Packet', 'Kachu Weight', 'Tayar Weight',
+                'Sarin Date', '(+)/(-)', 'Sarin Packet', 'Sarin Weight', 'Diff (%)', 'Sarin Operator',
+                'Ghat Packet', 'Ghat Weight', 'Ghat (%)', 'Operator Name', 'P-M Packet', 'P-M Weight', 'Clear Date'
+            ];
+            const csvRows = [headers.join(',')];
+            for (const r of records) {
+                csvRows.push([
+                    r.entry_date, `"${(r.kapan || '').replace(/"/g, '""')}"`, r.pice, r.packet,
+                    r.kachu_weight, r.tayar_weight, r.sarin_date || '', r.plus_minus, r.sarin_packet, r.sarin_weight,
+                    r.diff_pct, `"${(r.sarin_operator || '').replace(/"/g, '""')}"`, r.ghat_packet,
+                    r.ghat_weight, r.ghat_pct, `"${(r.operator_name || '').replace(/"/g, '""')}"`,
+                    r.pm_pice, r.pm_weight, r.clear_date
+                ].join(','));
+            }
+            const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `diamond_production_${getTodayStr()}.csv`;
+            a.click();
+            showToast('Excel CSV exported!');
+        };
+
+        // =========================================================================
+        // STARTUP INITIALIZATION
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            applySavedTheme();
+            const lsDateEl = document.getElementById('lsDate');
+            if (lsDateEl && !lsDateEl.value) lsDateEl.value = getTodayStr();
+            const sarinDateEl = document.getElementById('sarinDateInput');
+            if (sarinDateEl && !sarinDateEl.value) sarinDateEl.value = getTodayStr();
+            const ghatClearDateEl = document.getElementById('ghatClearDateInput');
+            if (ghatClearDateEl && !ghatClearDateEl.value) ghatClearDateEl.value = getTodayStr();
+            if (window.lucide) lucide.createIcons();
+            initSQLiteEngine();
+            initCloudDatabase();
+        });
+    </script>
+</body>
+</html>
